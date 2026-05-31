@@ -1,0 +1,288 @@
+#!/bin/bash
+
+# Company Analytics Reports - Project Structure
+
+# Root files
+company-analytics-reports.php       # Main plugin file
+readme.txt                          # Plugin description and installation
+ARCHITECTURE.md                     # Technical architecture documentation
+INSTALLATION.md                     # Setup and troubleshooting guide
+CHANGELOG.md                        # Version history
+composer.json                       # PHP dependencies
+.gitignore                         # Git ignore patterns
+
+# Source files
+src/
+├── Bootstrap.php                  # Plugin initialization and hook registration
+├── Analytics/
+│   └── MenuRegistration.php      # Register Custom Orders and Custom Quotes menu items
+│
+└── API/
+    ├── CustomOrdersQuery.php                    # Query class for Custom Orders
+    ├── CustomOrdersStatsQuery.php              # Query class for Custom Orders Stats
+    ├── CustomOrdersController.php              # REST controller for Custom Orders
+    ├── CustomOrdersStatsController.php         # REST controller for Custom Orders Stats
+    ├── CustomOrdersDataStore.php               # Data access for Custom Orders (filters to _is_custom_order=yes)
+    ├── CustomOrdersStatsDataStore.php          # Aggregated stats for Custom Orders
+    │
+    ├── CustomQuotesQuery.php                   # Query class for Custom Quotes
+    ├── CustomQuotesStatsQuery.php              # Query class for Custom Quotes Stats
+    ├── CustomQuotesController.php              # REST controller for Custom Quotes
+    ├── CustomQuotesStatsController.php         # REST controller for Custom Quotes Stats
+    ├── CustomQuotesDataStore.php               # Data access for Custom Quotes (filters to _is_quote=yes)
+    └── CustomQuotesStatsDataStore.php          # Aggregated stats for Custom Quotes
+
+# Assets
+assets/
+└── js/
+    ├── custom-orders-report.js    # React component for Custom Orders analytics UI
+    └── custom-quotes-report.js    # React component for Custom Quotes analytics UI
+
+# File Architecture:
+
+## Plugin Entry Point
+company-analytics-reports.php
+  ↓
+  CompanyAnalyticsReports class
+    ├── Checks dependencies (WooCommerce installed)
+    ├── Loads text domain for translations
+    └── Includes Bootstrap.php
+
+## Initialization
+src/Bootstrap.php
+  ├── Loads all class files
+  └── Registers hooks:
+      ├── woocommerce_analytics_report_menu_items filter
+      │   → MenuRegistration::register_menu_items()
+      │   → Adds "Custom Orders" and "Custom Quotes" menu items
+      │
+      ├── woocommerce_admin_rest_controllers filter
+      │   → Registers 4 REST controllers:
+      │       1. CustomOrdersController (GET /reports/custom-orders)
+      │       2. CustomOrdersStatsController (GET /reports/custom-orders/stats)
+      │       3. CustomQuotesController (GET /reports/custom-quotes)
+      │       4. CustomQuotesStatsController (GET /reports/custom-quotes/stats)
+      │
+      ├── woocommerce_data_stores filter
+      │   → Registers 4 data stores:
+      │       1. report-custom-orders → CustomOrdersDataStore
+      │       2. report-custom-orders-stats → CustomOrdersStatsDataStore
+      │       3. report-custom-quotes → CustomQuotesDataStore
+      │       4. report-custom-quotes-stats → CustomQuotesStatsDataStore
+      │
+      └── admin_enqueue_scripts action
+          → Enqueues React components
+
+## Data Flow for Custom Orders
+
+User clicks "Custom Orders" menu
+  ↓
+Browser: /wp-admin/admin.php?page=wc-admin&path=/analytics/custom-orders
+  ↓
+React component: custom-orders-report.js
+  ├── Fetches: GET /wp-json/wc-analytics/reports/custom-orders/stats
+  │   ↓
+  │   CustomOrdersStatsController::get_items()
+  │   ├── prepare_reports_query() - validates and maps parameters
+  │   ├── get_datastore_data() - instantiates CustomOrdersStatsQuery
+  │   ├── CustomOrdersStatsQuery - loads 'report-custom-orders-stats' store
+  │   ├── CustomOrdersStatsDataStore::get_data()
+  │   │   ├── Parent class builds base SQL
+  │   │   └── add_sql_query_params() adds filtering:
+  │   │       ├── LEFT JOIN wp_postmeta for _is_custom_order meta
+  │   │       └── WHERE meta_value = 'yes'
+  │   ├── Returns aggregated stats (totals, intervals)
+  │   └── Response filtered and formatted
+  │
+  └── Fetches: GET /wp-json/wc-analytics/reports/custom-orders
+      ↓
+      CustomOrdersController::get_items()
+      ├── prepare_reports_query() - maps parameters
+      ├── get_datastore_data() - instantiates CustomOrdersQuery
+      ├── CustomOrdersQuery - loads 'report-custom-orders' store
+      ├── CustomOrdersDataStore::get_data()
+      │   ├── Parent class builds base SQL
+      │   └── add_sql_query_params() adds filtering:
+      │       ├── LEFT JOIN wp_postmeta for _is_custom_order meta
+      │       └── WHERE meta_value = 'yes'
+      ├── Returns paginated order rows
+      └── Response formatted with pagination headers
+
+## Data Flow for Custom Quotes
+(Same as Custom Orders, but with _is_quote meta filter)
+
+## Inheritance Hierarchy
+
+CustomOrdersController
+  ↓ extends
+Automattic\WooCommerce\Admin\API\Reports\Orders\Controller
+  ↓ extends
+Automattic\WooCommerce\Admin\API\Reports\GenericController
+  ↓ extends
+WC_REST_Reports_Controller
+
+CustomOrdersDataStore
+  ↓ extends
+Automattic\WooCommerce\Admin\API\Reports\Orders\DataStore
+  ↓ extends
+Automattic\WooCommerce\Admin\API\Reports\DataStore
+  ↓ implements
+Automattic\WooCommerce\Admin\API\Reports\DataStoreInterface
+
+## REST Endpoints
+
+GET /wp-json/wc-analytics/reports/custom-orders
+  Route Base: reports/custom-orders
+  Controller: CustomOrdersController
+  Query: CustomOrdersQuery
+  DataStore: report-custom-orders (CustomOrdersDataStore)
+  
+GET /wp-json/wc-analytics/reports/custom-orders/stats
+  Route Base: reports/custom-orders/stats
+  Controller: CustomOrdersStatsController
+  Query: CustomOrdersStatsQuery
+  DataStore: report-custom-orders-stats (CustomOrdersStatsDataStore)
+
+GET /wp-json/wc-analytics/reports/custom-quotes
+  Route Base: reports/custom-quotes
+  Controller: CustomQuotesController
+  Query: CustomQuotesQuery
+  DataStore: report-custom-quotes (CustomQuotesDataStore)
+
+GET /wp-json/wc-analytics/reports/custom-quotes/stats
+  Route Base: reports/custom-quotes/stats
+  Controller: CustomQuotesStatsController
+  Query: CustomQuotesStatsQuery
+  DataStore: report-custom-quotes-stats (CustomQuotesStatsDataStore)
+
+## Database Tables Used
+
+wp_wc_order_stats                    # Order statistics (already populated by WooCommerce)
+wp_wc_order_coupon_lookup           # Coupons used in orders
+wp_wc_order_product_lookup          # Products in orders
+wp_wc_order_tax_lookup              # Taxes applied to orders
+wp_postmeta (or wp_wc_orders_meta)  # Order metadata for custom markers
+
+## Metadata Keys Used
+
+_is_custom_order = 'yes'            # Marks an order as a custom order
+_is_quote = 'yes'                   # Marks an order as a quote
+
+## Plugin Hooks Used
+
+Filter: woocommerce_analytics_report_menu_items
+  Purpose: Add Custom Orders and Custom Quotes to Analytics menu
+  Called by: src/Internal/Admin/Analytics.php in WooCommerce core
+  Hook function: MenuRegistration::register_menu_items()
+
+Filter: woocommerce_admin_rest_controllers
+  Purpose: Register REST controllers
+  Called by: src/Admin/API/Init.php in WooCommerce core
+  Hook function: Bootstrap::register_controllers()
+
+Filter: woocommerce_data_stores
+  Purpose: Register data stores
+  Called by: src/Admin/API/Init.php in WooCommerce core
+  Hook function: Bootstrap::register_data_stores()
+
+Action: admin_enqueue_scripts
+  Purpose: Enqueue React components
+  Called by: WordPress core
+  Hook function: Bootstrap::enqueue_assets()
+
+## Supported Query Parameters
+
+All endpoints support these parameters (same as WooCommerce Orders endpoint):
+
+Date Range:
+  - after (ISO8601)
+  - before (ISO8601)
+
+Pagination:
+  - page (int, default: 1)
+  - per_page (int, default: 10, max: 100)
+
+Sorting:
+  - orderby (string, default: date)
+  - order (asc|desc, default: desc)
+
+Filtering:
+  - status_is (array)
+  - status_is_not (array)
+  - product_includes (array)
+  - product_excludes (array)
+  - variation_includes (array)
+  - variation_excludes (array)
+  - coupon_includes (array)
+  - coupon_excludes (array)
+  - tax_rate_includes (array)
+  - tax_rate_excludes (array)
+  - customer_type (new|returning)
+  - refunds (none|partial|full|all)
+  - order_includes (array)
+  - order_excludes (array)
+  - attribute_is (array)
+  - attribute_is_not (array)
+  - match (all|any)
+  - extended_info (bool)
+  - force_cache_refresh (bool)
+
+Stats-specific:
+  - interval (daily|weekly|monthly)
+  - fields (array)
+  - segmentby (product|coupon|customer|order_status)
+
+## Reused WooCommerce Components
+
+The plugin extends these WooCommerce classes without modification:
+- GenericController
+- GenericStatsController
+- GenericQuery
+- DataStore (base)
+- Orders\Controller
+- Orders\Stats\Controller
+- Orders\DataStore
+- Orders\Stats\DataStore
+- OrderAwareControllerTrait
+- ExportableInterface
+
+This ensures full feature parity with WooCommerce Analytics Orders.
+
+## Configuration and Setup
+
+1. Place plugin in: /wp-content/plugins/company-analytics-reports/
+2. Activate plugin in WordPress Admin
+3. Mark orders with meta:
+   - update_post_meta( $order_id, '_is_custom_order', 'yes' );
+   - update_post_meta( $order_id, '_is_quote', 'yes' );
+4. Go to WooCommerce > Analytics > Custom Orders or Custom Quotes
+5. View reports with all WooCommerce Analytics features
+
+## Testing
+
+Test endpoints directly:
+  curl https://yourdomain.com/wp-json/wc-analytics/reports/custom-orders
+  curl https://yourdomain.com/wp-json/wc-analytics/reports/custom-orders/stats
+  curl https://yourdomain.com/wp-json/wc-analytics/reports/custom-quotes
+  curl https://yourdomain.com/wp-json/wc-analytics/reports/custom-quotes/stats
+
+Check WooCommerce debug logs:
+  /wp-content/logs/
+
+Enable debug logging by adding to wp-config.php:
+  define( 'WC_LOG_DIR', dirname( __FILE__ ) . '/wp-content/logs' );
+  define( 'WC_LOG_HANDLER', 'file' );
+
+## Extending the Plugin
+
+To create custom filtering (e.g., only recent orders):
+  1. Extend CustomOrdersDataStore
+  2. Override add_sql_query_params()
+  3. Register via woocommerce_data_stores filter
+
+To add custom response fields:
+  1. Extend CustomOrdersController
+  2. Override prepare_item_for_response()
+  3. Register via woocommerce_admin_rest_controllers filter
+
+See ARCHITECTURE.md for detailed examples.

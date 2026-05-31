@@ -1,0 +1,43 @@
+{
+	"name": "company/analytics-reports",
+	"description": "Custom Analytics reports (Custom Orders, Custom Quotes) that extend WooCommerce Analytics",
+	"type": "wordpress-plugin",
+	"license": "GPL-2.0-or-later",
+	"authors": [
+		{
+			"name": "Company",
+			"email": "dev@example.com",
+			"homepage": "https://example.com"
+		}
+	],
+	"homepage": "https://example.com/company-analytics-reports",
+	"support": {
+		"email": "support@example.com",
+		"issues": "https://github.com/company/company-analytics-reports/issues"
+	},
+	"require": {
+		"php": ">=7.4",
+		"composer/installers": "^2.0"
+	},
+	"require-dev": {
+		"phpstan/phpstan": "^1.0",
+		"phpcs": "dev-master",
+		"squizlabs/php_codesniffer": "^3.6"
+	},
+	"autoload": {
+		"psr-4": {
+			"CompanyAnalyticsReports\\": "src/"
+		}
+	},
+	"keywords": [
+		"woocommerce",
+		"analytics",
+		"reports",
+		"custom-orders",
+		"quotes"
+	],
+	"minimum-stability": "stable",
+	"stability-flags": {
+		"phpstan/phpstan": "dev"
+	}
+}
